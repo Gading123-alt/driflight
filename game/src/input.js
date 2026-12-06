@@ -8,6 +8,9 @@ export const ACTION_PAUSE = 2;
 export const ACTION_ACT = 4;
 export const ACTION_CHART = 8;
 export const ACTION_MUTE = 16;
+/** Number keys 1–4, one bit each: buying the matching upgrade while docked at the Anchor. */
+export const ACTION_BUY = [32, 64, 128, 256];
+const BUY_KEYS = new Map(ACTION_BUY.map((bit, i) => [`Digit${i + 1}`, bit]));
 
 const LEFT = new Set(['ArrowLeft', 'KeyA']);
 const RIGHT = new Set(['ArrowRight', 'KeyD']);
@@ -48,6 +51,8 @@ export function createInput(canvas, view) {
       if (!event.repeat) actions |= ACTION_CHART;
     } else if (MUTE.has(event.code)) {
       if (!event.repeat) actions |= ACTION_MUTE;
+    } else if (BUY_KEYS.has(event.code)) {
+      if (!event.repeat) actions |= BUY_KEYS.get(event.code);
     } else return;
     event.preventDefault();
   });

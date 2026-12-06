@@ -9,7 +9,7 @@ import { createRng } from './random.js';
 import {
   createWorld, EVENT_DOCK, EVENT_GATE, EVENT_HURT, EVENT_MINE, EVENT_SCAN, EVENT_STRANDED, EVENT_SURVEY, EVENT_WIN,
 } from './world.js';
-import { ACTION_ACT, ACTION_CHART, ACTION_CONFIRM, ACTION_MUTE, ACTION_PAUSE, createInput } from './input.js';
+import { ACTION_ACT, ACTION_BUY, ACTION_CHART, ACTION_CONFIRM, ACTION_MUTE, ACTION_PAUSE, createInput } from './input.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { createAudio } from './audio.js';
 import { stageShot } from './shots.js';
@@ -72,6 +72,8 @@ function runGame() {
   let last = performance.now();
   /** The action key's fresh edge, taken by handleActions and spent by the first step after it. */
   let actEdge = false;
+  /** The upgrade number key last pressed, spent the same way: an UPGRADES index, or -1. */
+  let buyEdge = -1;
 
   world.reset();
 
@@ -85,6 +87,7 @@ function runGame() {
     target = null;
     chart = false;
     actEdge = false;
+    buyEdge = -1;
     screen = SCREEN_PLAY;
     announce('The expedition begins. Fly with W and the arrow keys; E works whatever is in reach.');
   }
@@ -101,6 +104,9 @@ function runGame() {
   function handleActions() {
     const actions = input.takeActions();
     if (actions & ACTION_ACT) actEdge = true;
+    ACTION_BUY.forEach((bit, i) => {
+      if (actions & bit) buyEdge = i;
+    });
     if (actions & ACTION_MUTE) {
       muted = audio.toggleMute();
       announce(muted ? 'Sound off.' : 'Sound on.');
@@ -147,12 +153,15 @@ function runGame() {
   function step() {
     const pressed = actEdge;
     actEdge = false;
+    const buy = buyEdge;
+    buyEdge = -1;
     const events = world.step(STEP, {
       turn: input.turn(),
       thrust: input.thrust(),
       boost: input.boost(),
       held: input.actionHeld(),
       pressed,
+      buy,
     });
     if (events & EVENT_SCAN) audio.scan();
     if (events & EVENT_SURVEY) {

@@ -3,7 +3,7 @@
 // engine lit, the Anchor station, the rift gate, and the instrument layer over it all — the
 // resource readouts, the survey log, the discovery card, the chart, and the title, pause and
 // end screens. Files and functions are named for what they draw; the judge reads the outline.
-import { FIELD, FONT, LOG_PANEL, PALETTE, PLANET_TYPES, SURVEY } from './config.js';
+import { ANOMALY_TYPES, FIELD, FONT, LOG_PANEL, PALETTE, PLANET_TYPES, TRADE_GOODS, UPGRADES } from './config.js';
 import { CONTEXT_DOCK, CONTEXT_GATE, CONTEXT_MINE, CONTEXT_SCAN, CONTEXT_SURVEY } from './world.js';
 import { createRandom } from './random.js';
 
@@ -59,19 +59,35 @@ export function createRenderer(canvas, view) {
     g.fillStyle = PALETTE.space;
     g.fillRect(0, 0, FIELD.width, FIELD.height);
     const rng = createRandom(9000 + system.index * 131 + system.name.length * 17);
-    const nebulaHues = ['rgba(38, 64, 140, 0.20)', 'rgba(96, 42, 140, 0.16)', 'rgba(16, 92, 110, 0.18)', 'rgba(140, 60, 40, 0.10)'];
-    for (let i = 0; i < 7; i += 1) {
+    const nebulaHues = ['rgba(38, 64, 140, 0.22)', 'rgba(96, 42, 140, 0.18)', 'rgba(16, 92, 110, 0.20)', 'rgba(140, 60, 40, 0.12)', 'rgba(30, 90, 70, 0.12)', 'rgba(120, 40, 90, 0.12)'];
+    for (let i = 0; i < 11; i += 1) {
       const x = rng() * FIELD.width;
       const y = rng() * FIELD.height;
-      const r = 140 + rng() * 300;
+      const r = 140 + rng() * 320;
       const grad = g.createRadialGradient(x, y, 0, x, y, r);
       grad.addColorStop(0, nebulaHues[i % nebulaHues.length]);
       grad.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = grad;
       g.fillRect(x - r, y - r, r * 2, r * 2);
     }
+    // A galactic band crosses the field diagonally: a river of faint, dense star-dust.
+    const bandAngle = -0.42 + system.index * 0.3;
+    const bx = FIELD.width / 2;
+    const by = FIELD.height / 2;
+    for (let i = 0; i < 700; i += 1) {
+      const along = (rng() - 0.5) * FIELD.width * 1.5;
+      const across = (rng() - 0.5) * (rng() - 0.5) * 420;
+      const x = bx + Math.cos(bandAngle) * along - Math.sin(bandAngle) * across;
+      const y = by + Math.sin(bandAngle) * along + Math.cos(bandAngle) * across;
+      if (x < 0 || x > FIELD.width || y < 0 || y > FIELD.height) continue;
+      g.globalAlpha = 0.05 + rng() * 0.22;
+      g.fillStyle = '#dfeaff';
+      g.beginPath();
+      g.arc(x, y, 0.5 + rng() * 0.9, 0, Math.PI * 2);
+      g.fill();
+    }
     for (let layer = 0; layer < 3; layer += 1) {
-      const count = [150, 90, 45][layer];
+      const count = [170, 100, 50][layer];
       for (let i = 0; i < count; i += 1) {
         const x = rng() * FIELD.width;
         const y = rng() * FIELD.height;
@@ -81,6 +97,12 @@ export function createRenderer(canvas, view) {
         g.beginPath();
         g.arc(x, y, s, 0, Math.PI * 2);
         g.fill();
+        // The brightest stars carry a cross sparkle, so the field reads at thumbnail size.
+        if (layer === 2 && rng() < 0.3) {
+          g.globalAlpha *= 0.7;
+          g.fillRect(x - s * 3.4, y - 0.6, s * 6.8, 1.2);
+          g.fillRect(x - 0.6, y - s * 3.4, 1.2, s * 6.8);
+        }
       }
     }
     g.globalAlpha = 1;
@@ -113,6 +135,15 @@ export function createRenderer(canvas, view) {
     const lightAngle = Math.atan2(star.y - planet.y, star.x - planet.x);
     const lx = planet.x + Math.cos(lightAngle) * planet.radius * 0.45;
     const ly = planet.y + Math.sin(lightAngle) * planet.radius * 0.45;
+    // Atmosphere: a soft halo in the world's own colour, so every planet glows as a place.
+    const halo = ctx.createRadialGradient(planet.x, planet.y, planet.radius * 0.9, planet.x, planet.y, planet.radius * 1.65);
+    halo.addColorStop(0, 'rgba(0,0,0,0)');
+    halo.addColorStop(0.72, planet.type === 'rogue' ? 'rgba(90, 130, 190, 0.10)' : `${type.band}2e`);
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(planet.x, planet.y, planet.radius * 1.65, 0, Math.PI * 2);
+    ctx.fill();
     if (planet.rings) {
       ctx.strokeStyle = 'rgba(220, 225, 255, 0.4)';
       ctx.lineWidth = planet.radius * 0.22;
@@ -165,6 +196,43 @@ export function createRenderer(canvas, view) {
       ctx.ellipse(planet.x, planet.y - planet.radius * 0.78, planet.radius * 0.55, planet.radius * 0.22, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+    if (planet.type === 'gasgiant') {
+      // Storm bands across the whole disc, and one great storm that never moves.
+      const bands = ['rgba(255, 227, 174, 0.35)', 'rgba(160, 90, 40, 0.30)', 'rgba(255, 200, 130, 0.28)', 'rgba(120, 60, 30, 0.30)'];
+      for (let i = 0; i < 6; i += 1) {
+        ctx.fillStyle = bands[i % bands.length];
+        const by = planet.y - planet.radius + (i + 0.5) * (planet.radius * 2 / 6);
+        ctx.fillRect(planet.x - planet.radius, by - planet.radius / 7, planet.radius * 2, planet.radius / 3.4);
+      }
+      ctx.fillStyle = 'rgba(255, 120, 70, 0.5)';
+      ctx.beginPath();
+      ctx.ellipse(planet.x + planet.radius * 0.3, planet.y + planet.radius * 0.28, planet.radius * 0.24, planet.radius * 0.12, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (planet.type === 'rogue') {
+      // A sunless world: dead cities glitter faintly under the ice, and one light is still on.
+      ctx.fillStyle = 'rgba(160, 210, 255, 0.55)';
+      for (let i = 0; i < 14; i += 1) {
+        const a = ((seed * (i + 7)) % 360) * (Math.PI / 180);
+        const rr = planet.radius * (0.2 + ((seed >> (i + 2)) % 55) / 80);
+        ctx.fillRect(planet.x + Math.cos(a) * rr, planet.y + Math.sin(a) * rr * 0.8, 1.6, 1.6);
+      }
+      ctx.fillStyle = 'rgba(255, 214, 130, 0.95)';
+      ctx.fillRect(planet.x + planet.radius * 0.3, planet.y - planet.radius * 0.2, 2.2, 2.2);
+    }
+    if (planet.type === 'shard') {
+      // Fracture veins of static crawl the broken face.
+      ctx.strokeStyle = 'rgba(190, 255, 240, 0.5)';
+      ctx.lineWidth = 1.1;
+      for (let i = 0; i < 4; i += 1) {
+        const a = ((seed * (i + 4)) % 360) * (Math.PI / 180);
+        ctx.beginPath();
+        ctx.moveTo(planet.x, planet.y);
+        ctx.lineTo(planet.x + Math.cos(a) * planet.radius * 0.55, planet.y + Math.sin(a) * planet.radius * 0.55);
+        ctx.lineTo(planet.x + Math.cos(a + 0.5) * planet.radius * 0.95, planet.y + Math.sin(a + 0.5) * planet.radius * 0.95);
+        ctx.stroke();
+      }
+    }
     // Night side, away from the star.
     const shade = ctx.createRadialGradient(
       planet.x - Math.cos(lightAngle) * planet.radius * 0.5, planet.y - Math.sin(lightAngle) * planet.radius * 0.5, planet.radius * 0.2,
@@ -190,6 +258,27 @@ export function createRenderer(canvas, view) {
       ctx.beginPath();
       ctx.arc(planet.x + Math.cos(a) * mr, planet.y + Math.sin(a) * mr * 0.6, 3.2, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (planet.type === 'shard') {
+      // The broken crown: the world's own fragments keep orbit around it.
+      ctx.fillStyle = 'rgba(184, 242, 228, 0.8)';
+      for (let s = 0; s < 5; s += 1) {
+        const a = t * 0.18 + s * 1.35 + planet.id;
+        const mr = planet.radius + 10 + (s % 3) * 6;
+        const sx = planet.x + Math.cos(a) * mr;
+        const sy = planet.y + Math.sin(a) * mr * 0.62;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(a * 1.7);
+        ctx.beginPath();
+        ctx.moveTo(-3.4, 0);
+        ctx.lineTo(0, -2.4);
+        ctx.lineTo(3.4, 0.8);
+        ctx.lineTo(0, 2.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
     }
     // Survey ring: dashed while unscanned, gold once scanned, a full bright ring once surveyed.
     ctx.lineWidth = 1.6;
@@ -241,6 +330,115 @@ export function createRenderer(canvas, view) {
       ctx.fill();
     }
     ctx.restore();
+  }
+
+  /**
+   * A drifting site, drawn to read at a glance: the angular dead hulk with its one blinking
+   * light, the comet with its long tail streaming away from the star, the beacon pulsing rings
+   * into the dark. Each carries the same survey ring and name plate as a planet.
+   */
+  function drawAnomaly(site, star, t) {
+    ctx.save();
+    ctx.translate(site.x, site.y);
+    if (site.kind === 'derelict') {
+      const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 44);
+      glow.addColorStop(0, 'rgba(255, 170, 90, 0.14)');
+      glow.addColorStop(1, 'rgba(255, 170, 90, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 44, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.rotate(site.spin + t * 0.05);
+      ctx.fillStyle = '#6d7686';
+      ctx.strokeStyle = 'rgba(10, 14, 24, 0.8)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-20, -6);
+      ctx.lineTo(8, -11);
+      ctx.lineTo(21, -2);
+      ctx.lineTo(14, 9);
+      ctx.lineTo(-12, 12);
+      ctx.lineTo(-22, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#454e5e';
+      ctx.fillRect(-6, -16, 10, 7);
+      ctx.strokeStyle = 'rgba(160, 175, 200, 0.6)';
+      ctx.beginPath();
+      ctx.arc(16, 10, 8, 0.4, 2.4);
+      ctx.stroke();
+      if (Math.sin(t * 1.8) > 0.55) {
+        ctx.fillStyle = '#ffb35c';
+        ctx.beginPath();
+        ctx.arc(-14, -8, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (site.kind === 'comet') {
+      const away = Math.atan2(site.y - star.y, site.x - star.x);
+      const tail = ctx.createLinearGradient(0, 0, Math.cos(away) * 120, Math.sin(away) * 120);
+      tail.addColorStop(0, 'rgba(190, 235, 255, 0.5)');
+      tail.addColorStop(1, 'rgba(190, 235, 255, 0)');
+      ctx.fillStyle = tail;
+      ctx.beginPath();
+      ctx.moveTo(0, -6);
+      ctx.lineTo(Math.cos(away) * 120, Math.sin(away) * 120 - 3);
+      ctx.lineTo(Math.cos(away) * 120, Math.sin(away) * 120 + 3);
+      ctx.lineTo(0, 6);
+      ctx.closePath();
+      ctx.fill();
+      const head = ctx.createRadialGradient(-3, -3, 1, 0, 0, 14);
+      head.addColorStop(0, '#ffffff');
+      head.addColorStop(0.5, '#bfe6f5');
+      head.addColorStop(1, 'rgba(120, 170, 200, 0.25)');
+      ctx.fillStyle = head;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // beacon
+      for (let ring = 0; ring < 2; ring += 1) {
+        const phase = (t * 0.45 + ring * 0.5) % 1;
+        ctx.strokeStyle = `rgba(110, 231, 255, ${0.5 * (1 - phase)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 8 + phase * 30, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#9fd8e8';
+      ctx.fillRect(-5.5, -5.5, 11, 11);
+      ctx.fillStyle = '#173a4d';
+      ctx.fillRect(-2.4, -2.4, 4.8, 4.8);
+      ctx.rotate(-Math.PI / 4);
+      ctx.fillStyle = PALETTE.accent;
+      ctx.beginPath();
+      ctx.arc(0, 0, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.lineWidth = 1.6;
+    if (site.surveyed) {
+      ctx.strokeStyle = 'rgba(125, 255, 176, 0.9)';
+      ctx.setLineDash([]);
+    } else if (site.scanned) {
+      ctx.strokeStyle = 'rgba(255, 209, 102, 0.85)';
+      ctx.setLineDash([]);
+    } else {
+      ctx.strokeStyle = 'rgba(255, 190, 120, 0.55)';
+      ctx.setLineDash([4, 5]);
+    }
+    ctx.beginPath();
+    ctx.arc(site.x, site.y, site.radius + 7, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.textAlign = 'center';
+    ctx.font = `600 12.5px ${FONT}`;
+    ctx.fillStyle = site.surveyed ? PALETTE.good : '#ffd9a8';
+    ctx.fillText(site.name, site.x, site.y + site.radius + 21);
+    ctx.font = `11px ${FONT}`;
+    ctx.fillStyle = PALETTE.muted;
+    ctx.fillText(site.surveyed ? site.discovery.title : ANOMALY_TYPES[site.kind].label, site.x, site.y + site.radius + 36);
   }
 
   function drawStation(station, t) {
@@ -431,25 +629,108 @@ export function createRenderer(canvas, view) {
     // Fuel and hull: the two figures every route decision hangs on.
     ctx.font = `700 13px ${FONT}`;
     ctx.fillStyle = PALETTE.fuel;
-    ctx.fillText('FUEL', 330, 20);
-    bar(330, 25, 120, 9, state.fuel / 100, state.fuel < 25 ? PALETTE.bad : PALETTE.fuel);
+    ctx.fillText('FUEL', 318, 20);
+    bar(318, 25, 104, 9, state.fuel / state.fuelMax, state.fuel < 25 ? PALETTE.bad : PALETTE.fuel);
     ctx.fillStyle = PALETTE.text;
-    ctx.fillText(`${Math.ceil(state.fuel)}`, 456, 35);
+    ctx.fillText(`${Math.ceil(state.fuel)}/${state.fuelMax}`, 428, 35);
     ctx.fillStyle = '#9fe8b1';
-    ctx.fillText('HULL', 500, 20);
-    bar(500, 25, 100, 9, state.hull / 100, state.hull < 30 ? PALETTE.bad : '#57d977');
+    ctx.fillText('HULL', 492, 20);
+    bar(492, 25, 88, 9, state.hull / state.hullMax, state.hull < 30 ? PALETTE.bad : '#57d977');
     ctx.fillStyle = PALETTE.text;
-    ctx.fillText(`${Math.ceil(state.hull)}`, 606, 35);
-    ctx.font = `700 15px ${FONT}`;
+    ctx.fillText(`${Math.ceil(state.hull)}/${state.hullMax}`, 586, 35);
+    ctx.font = `700 14px ${FONT}`;
     ctx.fillStyle = PALETTE.ore;
-    ctx.fillText(`◆ ORE ${Math.floor(state.ore)}`, 648, 30);
+    ctx.fillText(`◆ ORE ${Math.floor(state.ore)}`, 660, 30);
+    const cargoUnits = Object.values(state.cargo).reduce((sum, n) => sum + n, 0);
+    ctx.fillStyle = '#e3b8ff';
+    ctx.fillText(`▣ CARGO ${cargoUnits}`, 752, 30);
     ctx.fillStyle = PALETTE.data;
-    ctx.fillText(`DATA ${state.systemData}/${state.system.quota} · SCORE ${state.score}`, 742, 30);
+    ctx.fillText(`DATA ${state.systemData}/${state.system.quota}`, 852, 30);
+    // Fitted upgrades ride as pips under the system name, so a refit shows at a glance.
+    const fitted = UPGRADES.filter((u) => state.upgrades[u.id]);
+    if (fitted.length > 0) {
+      ctx.font = `600 10.5px ${FONT}`;
+      fitted.forEach((u, i) => {
+        const px = 14 + i * 24;
+        ctx.fillStyle = 'rgba(110, 231, 255, 0.16)';
+        ctx.fillRect(px, 33, 20, 11);
+        ctx.fillStyle = PALETTE.accent;
+        ctx.textAlign = 'center';
+        ctx.fillText(u.name.split(' ').map((w) => w[0]).join('').slice(0, 2), px + 10, 42);
+        ctx.textAlign = 'left';
+      });
+    }
     if (opts.muted) {
       ctx.fillStyle = PALETTE.muted;
       ctx.font = `12px ${FONT}`;
       ctx.fillText('muted', MAP_W - 48, 30);
     }
+  }
+
+  /** The standing objective, bottom-left: what this system still asks of the expedition. */
+  function drawObjective(state) {
+    const uncharted = state.system.planets.filter((p) => !p.surveyed).length + state.system.anomalies.filter((a) => !a.surveyed).length;
+    let text;
+    if (state.system.gate.open) text = `OBJECTIVE — the rift gate is open: ride it on, or keep surveying (${uncharted} sites uncharted)`;
+    else text = `OBJECTIVE — survey ${state.system.quota - state.systemData} more data to open the rift gate · ${uncharted} sites uncharted`;
+    ctx.font = `600 12.5px ${FONT}`;
+    const w = ctx.measureText(text).width + 24;
+    ctx.fillStyle = 'rgba(8, 14, 26, 0.82)';
+    ctx.beginPath();
+    ctx.roundRect(10, FIELD.height - 30, w, 22, 6);
+    ctx.fill();
+    ctx.fillStyle = '#c9d9ef';
+    ctx.textAlign = 'left';
+    ctx.fillText(text, 22, FIELD.height - 15);
+  }
+
+  /**
+   * The Anchor's board, shown while docked: what the hold's goods fetch, and the four upgrades
+   * with their ore prices — bought with the number keys, marked once fitted.
+   */
+  function drawDockPanel(state) {
+    const w = 600;
+    const h = 218;
+    const x = (MAP_W - w) / 2;
+    const y = 120;
+    ctx.fillStyle = 'rgba(8, 15, 28, 0.95)';
+    ctx.strokeStyle = PALETTE.accent;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.font = `700 17px ${FONT}`;
+    ctx.fillStyle = PALETTE.accent;
+    ctx.fillText('THE ANCHOR — TRADE & REFIT', MAP_W / 2, y + 28);
+    ctx.font = `12.5px ${FONT}`;
+    ctx.fillStyle = '#c9d9ef';
+    const cargoEntries = Object.entries(state.cargo).filter(([, n]) => n > 0);
+    const cargoLine = cargoEntries.length > 0
+      ? `In the hold: ${cargoEntries.map(([g, n]) => `${n}× ${g} (${TRADE_GOODS[g]} ore each)`).join(' · ')} — E sells and trades`
+      : `The hold is empty of goods. E trades ore for fuel and repairs.`;
+    ctx.fillText(cargoLine, MAP_W / 2, y + 50);
+    ctx.textAlign = 'left';
+    UPGRADES.forEach((u, i) => {
+      const uy = y + 82 + i * 30;
+      const owned = state.upgrades[u.id];
+      const afford = state.ore >= u.cost;
+      ctx.font = `700 13.5px ${FONT}`;
+      ctx.fillStyle = owned ? PALETTE.good : afford ? PALETTE.text : PALETTE.muted;
+      ctx.fillText(`${i + 1}  ${u.name}`, x + 26, uy);
+      ctx.font = `12.5px ${FONT}`;
+      ctx.fillStyle = '#c9d9ef';
+      ctx.fillText(u.blurb, x + 220, uy);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = owned ? PALETTE.good : afford ? PALETTE.ore : PALETTE.muted;
+      ctx.fillText(owned ? 'FITTED' : `${u.cost} ORE`, x + w - 26, uy);
+      ctx.textAlign = 'left';
+    });
+    ctx.textAlign = 'center';
+    ctx.font = `600 12px ${FONT}`;
+    ctx.fillStyle = PALETTE.muted;
+    ctx.fillText('Press 1–4 to fit an upgrade · fly clear of the Anchor to close the board', MAP_W / 2, y + h - 12);
   }
 
   function drawLog(state) {
@@ -490,7 +771,7 @@ export function createRenderer(canvas, view) {
     if (state.context === CONTEXT_SCAN) text = `E — Scan ${body.name}`;
     else if (state.context === CONTEXT_SURVEY) text = `Hold E — Survey ${body.name}`;
     else if (state.context === CONTEXT_MINE) text = 'Hold E — Mine ore';
-    else if (state.context === CONTEXT_DOCK) text = 'E — Dock: trade ore for fuel & repairs';
+    else if (state.context === CONTEXT_DOCK) text = 'E — Dock: sell goods, trade ore · 1–4 fit upgrades';
     else if (state.context === CONTEXT_GATE) text = 'E — Enter the rift gate';
     ctx.font = `700 16px ${FONT}`;
     const w = ctx.measureText(text).width + 34;
@@ -506,7 +787,7 @@ export function createRenderer(canvas, view) {
     ctx.textAlign = 'center';
     ctx.fillText(text, MAP_W / 2, FIELD.height - 30);
     if (state.context === CONTEXT_SURVEY || state.context === CONTEXT_MINE) {
-      const frac = state.context === CONTEXT_SURVEY ? state.surveyProgress / SURVEY.surveySeconds : state.mineProgress / SURVEY.mineSecondsPerOre;
+      const frac = state.context === CONTEXT_SURVEY ? state.surveyProgress / state.surveyNeed : state.mineProgress / state.mineNeed;
       ctx.strokeStyle = PALETTE.good;
       ctx.lineWidth = 3.4;
       ctx.beginPath();
@@ -579,6 +860,7 @@ export function createRenderer(canvas, view) {
     if (b.gains.ore) gains.push(`+${b.gains.ore} ORE`);
     if (b.gains.fuel) gains.push(`+${b.gains.fuel} FUEL`);
     if (b.gains.hull) gains.push(`${b.gains.hull} HULL`);
+    if (b.gains.good) gains.push(`+${b.gains.good[1]}× ${b.gains.good[0].toUpperCase()}`);
     ctx.font = `700 13px ${FONT}`;
     ctx.fillStyle = PALETTE.good;
     ctx.fillText(gains.join('   ·   '), MAP_W / 2, y + 74 + lines.length * 17 + 4);
@@ -626,6 +908,31 @@ export function createRenderer(canvas, view) {
       ctx.fillStyle = PALETTE.text;
       ctx.fillText(planet.name, planet.x, planet.y - Math.max(6, planet.radius * 0.55) - 10);
     }
+    for (const site of state.system.anomalies) {
+      ctx.strokeStyle = site.surveyed ? PALETTE.good : site.scanned ? PALETTE.warn : 'rgba(255, 190, 120, 0.6)';
+      ctx.lineWidth = 1.4;
+      ctx.save();
+      ctx.translate(site.x, site.y);
+      ctx.rotate(Math.PI / 4);
+      ctx.strokeRect(-6, -6, 12, 12);
+      ctx.restore();
+      ctx.font = `600 11.5px ${FONT}`;
+      ctx.fillStyle = '#ffd9a8';
+      ctx.fillText(site.name, site.x, site.y - 14);
+    }
+    // The expedition manifest, top-left: the hold, the refits, the tally so far.
+    ctx.textAlign = 'left';
+    ctx.font = `700 12.5px ${FONT}`;
+    ctx.fillStyle = PALETTE.accent;
+    ctx.fillText('EXPEDITION MANIFEST', 16, 92);
+    ctx.font = `12px ${FONT}`;
+    ctx.fillStyle = '#c9d9ef';
+    const cargoEntries = Object.entries(state.cargo).filter(([, n]) => n > 0);
+    ctx.fillText(cargoEntries.length > 0 ? `Hold: ${cargoEntries.map(([g, n]) => `${n}× ${g}`).join(' · ')}` : 'Hold: no goods crated yet', 16, 112);
+    const fitted = UPGRADES.filter((u) => state.upgrades[u.id]).map((u) => u.name);
+    ctx.fillText(fitted.length > 0 ? `Refits: ${fitted.join(' · ')}` : 'Refits: none — the Anchor sells four', 16, 130);
+    ctx.fillText(`Filed: ${state.discoveries} discoveries · ${state.data} data all told · score ${state.score}`, 16, 148);
+    ctx.textAlign = 'center';
     const st = state.system.station;
     ctx.strokeStyle = PALETTE.accent;
     ctx.lineWidth = 1.6;
@@ -649,8 +956,31 @@ export function createRenderer(canvas, view) {
     ctx.font = `12px ${FONT}`;
     ctx.fillStyle = PALETTE.accent;
     ctx.fillText('▲ LANTERN', state.ship.x, state.ship.y + 20);
+    // The Reach strip: the whole Grand Survey at a glance — three systems, their quotas, and
+    // where this expedition stands among them.
+    const stripY = FIELD.height - 76;
+    const boxW = (MAP_W - 32 - 16) / 3;
+    for (let i = 0; i < 3; i += 1) {
+      const bx = 16 + i * (boxW + 8);
+      const current = state.systemNumber === i + 1;
+      const done = state.systemNumber > i + 1 || (i === 2 && state.won);
+      ctx.fillStyle = current ? 'rgba(110, 231, 255, 0.13)' : 'rgba(140, 170, 220, 0.06)';
+      ctx.strokeStyle = current ? PALETTE.accent : 'rgba(140, 170, 220, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(bx, stripY, boxW, 40, 7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = `700 12.5px ${FONT}`;
+      ctx.fillStyle = done ? PALETTE.good : current ? PALETTE.text : PALETTE.muted;
+      const label = i === state.system.index && current ? state.system.name.toUpperCase() : `SYSTEM ${i + 1}`;
+      ctx.fillText(`${label} — QUOTA ${[55, 75, 95][i]} DATA`, bx + boxW / 2, stripY + 17);
+      ctx.font = `11px ${FONT}`;
+      ctx.fillStyle = done ? PALETTE.good : PALETTE.muted;
+      ctx.fillText(done ? 'SURVEYED ✓' : current ? `SURVEYING — ${state.systemData}/${state.system.quota}` : 'UNCHARTED', bx + boxW / 2, stripY + 33);
+    }
     ctx.fillStyle = PALETTE.muted;
-    ctx.fillText('TAB or M — back to the helm', MAP_W / 2, FIELD.height - 28);
+    ctx.fillText('TAB or M — back to the helm', MAP_W / 2, FIELD.height - 14);
   }
 
   function veil(alpha) {
@@ -670,10 +1000,10 @@ export function createRenderer(canvas, view) {
     ctx.font = `16.5px ${FONT}`;
     ctx.fillStyle = '#d7e5f7';
     const lines = [
-      'Pilot the survey ship SSV Lantern through three unmapped star systems.',
-      'Scan planets, hold station to survey them, mine the belt, and trade ore',
-      'for fuel at the Anchor. Meet each system\'s data quota, ride the rift gate,',
-      'and finish the Grand Survey — or drift home on an empty tank.',
+      'Pilot the survey ship SSV Lantern through three unmapped star systems:',
+      'nine kinds of world, drifting wrecks, comets and beacons between them.',
+      'Scan, survey, mine the belt, sell your cargo at the Anchor, and fit her',
+      'with upgrades — meet each quota, ride the rift gate, finish the Survey.',
     ];
     lines.forEach((line, i) => ctx.fillText(line, MAP_W / 2, 316 + i * 25));
     ctx.font = `600 15px ${FONT}`;
@@ -724,6 +1054,7 @@ export function createRenderer(canvas, view) {
     drawStar(state.system.star, t);
     for (const rock of state.system.asteroids) drawAsteroid(rock);
     for (const planet of state.system.planets) drawPlanet(planet, state.system.star, t);
+    for (const site of state.system.anomalies) drawAnomaly(site, state.system.star, t);
     drawStation(state.system.station, t);
     drawGate(state.system.gate, t);
     if (opts.target) drawTarget(state, opts.target);
@@ -731,7 +1062,9 @@ export function createRenderer(canvas, view) {
     drawParticles(dt);
     drawHud(state, opts);
     drawLog(state);
+    drawObjective(state);
     if (opts.screen === SCREEN_PLAY || opts.screen === SCREEN_PAUSED) drawContextPrompt(state);
+    if (state.context === CONTEXT_DOCK && (opts.screen === SCREEN_PLAY)) drawDockPanel(state);
     drawBanner(state);
   }
 

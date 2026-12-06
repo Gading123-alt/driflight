@@ -2,8 +2,8 @@
 // forward from a fresh world with a simple autopilot — steer to a planet, brake on approach,
 // station-keep through the survey — so every frame is a moment a player could reach, and the
 // same seed always gives the same frame.
-import { STEP } from './config.js';
-import { CONTEXT_SCAN, CONTEXT_SURVEY } from './world.js';
+import { STEP, UPGRADES } from './config.js';
+import { CONTEXT_MINE, CONTEXT_SCAN, CONTEXT_SURVEY } from './world.js';
 import { SCREEN_OVER, SCREEN_PLAY } from './render.js';
 
 const IDLE = { turn: 0, thrust: false, boost: false, held: false, pressed: false };
@@ -55,7 +55,7 @@ function createPilot(world) {
       }
       if (workAction) {
         if (state.context === CONTEXT_SCAN) control.pressed = true;
-        else if (state.context === CONTEXT_SURVEY) control.held = true;
+        else if (state.context === CONTEXT_SURVEY || state.context === CONTEXT_MINE) control.held = true;
       }
       pilot.control = control;
       return surface <= gap + 14 && relSpeed < 26;
@@ -99,14 +99,41 @@ export function stageShot(name, world) {
     return planet.surveyed;
   }
 
+  /** Hold station on the belt's richest rocks until the hold carries `want` ore (or time runs out). */
+  function mine(want, budgetSeconds) {
+    const steps = Math.floor(budgetSeconds / STEP);
+    for (let i = 0; i < steps && state.ore < want; i += 1) {
+      const rock = state.system.asteroids.filter((r) => r.ore > 0)
+        .sort((a, b) => Math.hypot(a.x - state.ship.x, a.y - state.ship.y) - Math.hypot(b.x - state.ship.x, b.y - state.ship.y))[0];
+      if (!rock) break;
+      pilot.flyTo(rock, 8, true);
+      world.step(STEP, pilot.control);
+    }
+  }
+
+  /** Fly to the Anchor and fit the named upgrade with a number-key press, as a player would. */
+  function refitAtAnchor(upgradeId) {
+    const index = UPGRADES.findIndex((u) => u.id === upgradeId);
+    if (index < 0 || state.ore < UPGRADES[index].cost) return false;
+    fly(state.system.station, 20, false, 40, true);
+    for (let i = 0; i < 90 && !state.upgrades[upgradeId]; i += 1) {
+      world.step(STEP, { ...IDLE, buy: i === 2 ? index : -1 });
+    }
+    return Boolean(state.upgrades[upgradeId]);
+  }
+
   if (name === 'discovery') {
-    // Frozen a breath after the survey lands: the discovery card is fully up, the log has it.
-    survey(planets[1], 90);
+    // Frozen a breath after the survey of a drifting site lands: the discovery card is fully
+    // up over the wreck or comet, and the log has it. Falls back to a planet if the site
+    // cannot be reached in the budget.
+    const site = state.system.anomalies.find((a) => a.kind === 'derelict') ?? state.system.anomalies[0];
+    if (!survey(site, 120)) survey(planets[1], 90);
     pilot.cruise(36);
     return { screen: SCREEN_PLAY, chart: false, target: null };
   }
   if (name === 'chart') {
     survey(planets[0], 90);
+    survey(state.system.anomalies[0], 90);
     fly(planets[2], 130, false, 30);
     return { screen: SCREEN_PLAY, chart: true, target: null };
   }
@@ -118,6 +145,15 @@ export function stageShot(name, world) {
     }
     fly(state.system.gate, 30, false, 25);
     pilot.cruise(20);
+    return { screen: SCREEN_PLAY, chart: false, target: null };
+  }
+  if (name === 'dock') {
+    // Verification scene (not a submitted screenshot): cargo in the hold and ore in hand,
+    // parked at the Anchor so the trade & refit board is on screen.
+    survey(planets[5] ?? planets[0], 90);
+    mine(16, 60);
+    fly(state.system.station, 20, false, 40, true);
+    pilot.cruise(10);
     return { screen: SCREEN_PLAY, chart: false, target: null };
   }
   if (name === 'over') {
@@ -141,9 +177,18 @@ export function stageShot(name, world) {
     world.step(STEP, { turn: 0, thrust: false, boost: false, held: false, pressed: true });
     return { screen: SCREEN_OVER, chart: false, target: null };
   }
-  // cover (and any other name): one planet surveyed, a second scanned on a flyby, and the ship
-  // en route to a third with a course laid in — the whole loop on one screen.
+  // cover (and any other name): a planet and a drifting site surveyed, the belt mined, one
+  // upgrade fitted at the Anchor, a second planet scanned on a flyby, and the ship en route
+  // to a third with a course laid in — the whole loop on one screen.
   survey(planets[0], 90);
+  survey(state.system.anomalies[0], 90);
+  // Survey on until the hold carries a trade good, so the cover's CARGO figure is a real one.
+  for (const planet of [planets[5], planets[4], planets[1]]) {
+    if (Object.values(state.cargo).reduce((sum, n) => sum + n, 0) > 0) break;
+    if (planet && !planet.surveyed) survey(planet, 90);
+  }
+  mine(12, 60);
+  refitAtAnchor('laser');
   const second = planets[2];
   fly(second, 115, true, 45);
   const third = planets[3];

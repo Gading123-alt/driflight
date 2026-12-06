@@ -56,7 +56,43 @@ export const PLANET_TYPES = {
   frost: { label: 'Frost World', near: '#eaf6ff', far: '#5d7ea6', band: '#bcd8f2', data: [11, 18], ore: [2, 5] },
   barren: { label: 'Barren World', near: '#d8c49a', far: '#5e4c2e', band: '#a98f5f', data: [9, 15], ore: [3, 7] },
   crystal: { label: 'Crystal World', near: '#e3b8ff', far: '#472a6e', band: '#a678e8', data: [16, 24], ore: [2, 6] },
+  gasgiant: { label: 'Gas Giant', near: '#ffe3ae', far: '#8a4b1f', band: '#d89a4e', data: [10, 16], ore: [0, 1], radius: [27, 36] },
+  rogue: { label: 'Rogue World', near: '#5d6f8c', far: '#0c1220', band: '#33455e', data: [18, 26], ore: [1, 3], radius: [12, 17] },
+  shard: { label: 'Shard World', near: '#b8f2e4', far: '#1d4d44', band: '#4fae97', data: [12, 19], ore: [4, 8], radius: [13, 19] },
 };
+
+/**
+ * Drifting sites that are not planets: two ride every system, and a survey of one pays in
+ * salvage, fuel or a chart of the whole system. `weight` steers how often a kind is drawn.
+ */
+export const ANOMALY_TYPES = {
+  derelict: { label: 'Derelict Hulk', weight: 3 },
+  comet: { label: 'Long-Period Comet', weight: 3 },
+  beacon: { label: 'Listening Beacon', weight: 2 },
+};
+
+/** The names the Reach gives its wrecks, comets and beacons; worldgen deals two per system. */
+export const ANOMALY_NAMES = {
+  derelict: ['The Hollow Saint', 'The Ninth Passenger', 'Widow of the Reach', 'The Cartographer\'s Error'],
+  comet: ['Comet Veyra', 'Comet Long Goodbye', 'Comet Ashfall', 'Comet Second Thoughts'],
+  beacon: ['The Listening Post', 'Beacon Unanswering', 'The Quiet Bell', 'Beacon Last Word'],
+};
+
+/** Cargo goods a survey can crate; the Anchor buys every unit at these ore prices. */
+export const TRADE_GOODS = {
+  'Prism Lenses': 6,
+  'Choir Recordings': 5,
+  'Ice Relics': 4,
+  'Hulk Salvage': 5,
+};
+
+/** Ship upgrades sold at the Anchor for ore; bought with the number keys while docked. */
+export const UPGRADES = [
+  { id: 'tanks', name: 'Deep Tanks', cost: 14, blurb: '+40 fuel capacity' },
+  { id: 'plating', name: 'Ablative Plating', cost: 14, blurb: '+40 hull, fitted whole' },
+  { id: 'array', name: 'Long-Baseline Array', cost: 16, blurb: 'surveys 45% faster, +2 data a survey' },
+  { id: 'laser', name: 'Mining Laser', cost: 10, blurb: 'mines ore twice as fast' },
+];
 
 /** Original two-part planet names, assembled from these syllables by the seeded random source. */
 export const NAME_PARTS = {
@@ -72,7 +108,7 @@ export const DISCOVERIES = {
     { title: 'Cinder Bloom', text: 'Flowers of spun carbon open only in the heat shimmer. Samples taken, gloves singed.', data: 3, ore: 1, fuel: 0, hull: 0 },
   ],
   ocean: [
-    { title: 'The Choir Deep', text: 'Hydrophones hear slow chords rising from the trench. No source, no repeat, no explanation.', data: 6, ore: 0, fuel: 0, hull: 0 },
+    { title: 'The Choir Deep', text: 'Hydrophones hear slow chords rising from the trench. No source, no repeat, no explanation. The recording is crated for the Anchor\'s buyers.', data: 6, ore: 0, fuel: 0, hull: 0, good: ['Choir Recordings', 1] },
     { title: 'Tide Gardens', text: 'Coral terraces turn with the twin tides, farming the light. Brine samples secured.', data: 4, ore: 1, fuel: 0, hull: 0 },
     { title: 'A Calm That Charts Itself', text: 'The swell spells the coastline over and over. Navigation buys a copy.', data: 3, ore: 0, fuel: 0, hull: 0 },
   ],
@@ -83,7 +119,7 @@ export const DISCOVERIES = {
   ],
   frost: [
     { title: 'Hydrogen Snows', text: 'Fresh hydrogen snow over the poles: skimmers harvest fuel straight from the drifts.', data: 2, ore: 0, fuel: 14, hull: 0 },
-    { title: 'A Frozen Fleet', text: 'Ships of ice, grown not built, stand in formation under the sheet. Nobody files a claim.', data: 6, ore: 0, fuel: 0, hull: 0 },
+    { title: 'A Frozen Fleet', text: 'Ships of ice, grown not built, stand in formation under the sheet. Nobody files a claim. Two relics are cut free for the hold.', data: 6, ore: 0, fuel: 0, hull: 0, good: ['Ice Relics', 2] },
     { title: 'Singing Ice', text: 'The sheet hums at 40 hertz when the wind crosses it. Recorded for the long nights.', data: 3, ore: 2, fuel: 0, hull: 0 },
   ],
   barren: [
@@ -93,12 +129,46 @@ export const DISCOVERIES = {
   ],
   crystal: [
     { title: 'The Tuning Forest', text: 'Crystal spires ring when the solar wind rises. The whole valley is an instrument at rest.', data: 6, ore: 1, fuel: 0, hull: 0 },
-    { title: 'Prism Hearts', text: 'Dense prism cores, worth more as lenses than as ballast. Two are crated with care.', data: 3, ore: 4, fuel: 0, hull: 0 },
+    { title: 'Prism Hearts', text: 'Dense prism cores, worth more as lenses than as ballast. Two are crated with care.', data: 3, ore: 2, fuel: 0, hull: 0, good: ['Prism Lenses', 2] },
     { title: 'A Star in Amber', text: 'One spire holds a trapped flare, still burning, very slowly. It is left exactly where it is.', data: 5, ore: 0, fuel: 0, hull: 0 },
+  ],
+  gasgiant: [
+    { title: 'Skim Harvest', text: 'The Lantern skims the cream bands at hypersonic height and comes away with her tanks singing.', data: 2, ore: 0, fuel: 16, hull: 0 },
+    { title: 'Storm Scripture', text: 'A storm the size of a continent has turned in the same place for three hundred years. Its lightning writes and erases the same sentence.', data: 6, ore: 0, fuel: 0, hull: 0 },
+    { title: 'The Amber Deep', text: 'Down where the pressure makes weather out of light, something vast moves against the current. The survey does not follow.', data: 5, ore: 0, fuel: 0, hull: 0 },
+  ],
+  rogue: [
+    { title: 'The Cold Archive', text: 'A world with no sun keeps its records in ice: strata of a billion winters, unopened. The Lantern reads the first page.', data: 8, ore: 0, fuel: 0, hull: 0 },
+    { title: 'Cities in the Dark', text: 'Dead cities glitter under the ice, lit by their own slow geology. One relic is brought up, ticking faintly.', data: 7, ore: 0, fuel: 0, hull: 0, good: ['Ice Relics', 1] },
+    { title: 'A Light Left On', text: 'One window, on a whole dark world, is still lit. The survey knocks. Nothing answers. The light stays on.', data: 5, ore: 0, fuel: 0, hull: 0 },
+  ],
+  shard: [
+    { title: 'Vein Lightning', text: 'The fracture veins carry whole weather systems of static. Scoops come back heavy and humming.', data: 2, ore: 6, fuel: 0, hull: 0 },
+    { title: 'The Broken Crown', text: 'The world wears its own fragments as a crown of orbiting shards. Whatever broke it aimed well.', data: 5, ore: 3, fuel: 0, hull: 0 },
+    { title: 'Shardsong', text: 'The shards ring against each other in the solar wind, a slow percussion. One true shard is crated as a lens blank.', data: 4, ore: 0, fuel: 0, hull: 0, good: ['Prism Lenses', 1] },
   ],
   hazard: [
     { title: 'A Sudden Storm', text: 'The survey run crosses a charged storm band. The Lantern rides it out, scorched and wiser.', data: 2, ore: 0, fuel: 0, hull: -12 },
     { title: 'Gravel Squall', text: 'A squall of fine gravel sandblasts the bow plates. The log notes the sound: rain, backwards.', data: 2, ore: 0, fuel: 0, hull: -8 },
+  ],
+};
+
+/** What a survey of a drifting site can find, per anomaly kind. `reveal` scans the whole system. */
+export const ANOMALY_DISCOVERIES = {
+  derelict: [
+    { title: 'Hulk Salvage', text: 'The hulk\'s hold is cold but honest: machine salvage, crated and stamped for the Anchor.', data: 3, ore: 3, fuel: 0, hull: 0, good: ['Hulk Salvage', 2] },
+    { title: 'The Ninth Passenger', text: 'The manifest lists nine souls. The bunks hold eight sleepers, all dreaming the same dream, all smiling. The Lantern backs away slowly.', data: 7, ore: 0, fuel: 0, hull: 0 },
+    { title: 'Cold Stores', text: 'Her stores froze a century ago and kept: reaction mass and rations, still sealed, still good.', data: 2, ore: 2, fuel: 8, hull: 0 },
+  ],
+  comet: [
+    { title: 'Volatile Ice', text: 'The Lantern rides the tail and skims volatile ice straight into the tanks. The comet does not mind. The comet is leaving.', data: 2, ore: 0, fuel: 18, hull: 0 },
+    { title: 'The Long Goodbye', text: 'Etched on the nucleus in nine dead languages, the same sentence: we were here, it was beautiful, we are not sorry.', data: 6, ore: 0, fuel: 0, hull: 0 },
+    { title: 'Tail Relics', text: 'The tail sheds antiques: ice older than the star it orbits, crated before it can sublimate away.', data: 4, ore: 0, fuel: 0, hull: 0, good: ['Ice Relics', 1] },
+  ],
+  beacon: [
+    { title: 'The Beacon Answers', text: 'The beacon wakes, takes the Lantern\'s hail, and pours its whole chart of the system into the log. Every world stands scanned.', data: 5, ore: 0, fuel: 0, hull: 0, reveal: true },
+    { title: 'A Message in the Static', text: 'Between the beacon\'s pulses, a second signal rides: coordinates, a date, and one word the translator refuses to render.', data: 7, ore: 0, fuel: 0, hull: 0 },
+    { title: 'Dead Air', text: 'The beacon has been broadcasting a mayday for two hundred years, to a rescue that came and went. The survey logs it answered at last.', data: 4, ore: 0, fuel: 0, hull: 0 },
   ],
 };
 
@@ -110,6 +180,16 @@ export const SCAN_HINTS = {
   frost: 'Scan: hydrogen snows, sheet ice, a low steady hum.',
   barren: 'Scan: metal-rich dust, old shorelines, nine cairns.',
   crystal: 'Scan: spire fields, prism cores, a valley tuned to the wind.',
+  gasgiant: 'Scan: banded storms, shepherd moons, a harvest in the skimming lanes.',
+  rogue: 'Scan: no star to steer by. Ice, old cities, one light left on.',
+  shard: 'Scan: a world in pieces, veins of static, ore in every fracture.',
+};
+
+/** What a plain scan reports when it first answers on a drifting site, per anomaly kind. */
+export const ANOMALY_SCAN_HINTS = {
+  derelict: 'Scan: a dead ship, cold a century, her hold sealed and her beacon dark.',
+  comet: 'Scan: a nucleus of ancient ice, shedding a tail a million kilometres long.',
+  beacon: 'Scan: a beacon still broadcasting on a band nobody has used in two hundred years.',
 };
 
 export const PALETTE = {
